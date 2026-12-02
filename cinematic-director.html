@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slow Trail — Cinematic Director</title>
+<style>
+:root{color-scheme:dark;--bg:#111316;--panel:#1b1f24;--line:#343b43;--muted:#9ca6b1;--accent:#e9a45d;--green:#8bc6a0}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#f2f3f4;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+#stage{position:absolute;inset:0 340px 0 0;background:#090b0d}#game{width:100%;height:100%;border:0;background:#111}
+#panel{position:absolute;right:0;top:0;bottom:0;width:340px;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:16px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:20px 0 9px}
+.sub{color:var(--muted);font-size:12px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+button,select,input{font:inherit;color:inherit;background:#252b32;border:1px solid #424b55;border-radius:7px;padding:9px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:#8e542c;border-color:#b77745}button:disabled{opacity:.4;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.grid button{font-size:12px}
+#status{margin-top:12px;padding:9px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:12px}
+#status.good{color:var(--green);border-color:#41634e}#status.bad{color:#f0a09a;border-color:#754b48}
+#shots{display:flex;flex-direction:column;gap:7px}.shot{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;padding:9px;background:#22272e;border:1px solid var(--line);border-radius:7px}.shot strong{display:block;font-size:12px}.shot small{color:var(--muted)}
+.shot button{padding:5px 8px}.shot.active{border-color:var(--accent)}
+label{display:block;color:var(--muted);font-size:12px;margin:8px 0 4px}input,select{width:100%}
+#record{width:100%;margin-top:12px;padding:12px;font-weight:700}#timeline{height:5px;background:#333a42;border-radius:4px;margin-top:12px;overflow:hidden}#progress{height:100%;width:0;background:var(--accent)}
+footer{font-size:11px;color:var(--muted);margin-top:16px;line-height:1.5}
+@media(max-width:760px){#stage{inset:0 0 270px}#panel{top:auto;width:100%;height:270px;border-left:0;border-top:1px solid var(--line);padding:12px}h2{margin:10px 0 6px}#shots{display:grid;grid-template-columns:1fr 1fr}.shot{padding:6px}}
+</style>
+</head>
+<body>
+<div id="stage"><iframe id="game" src="./?director=1" allow="autoplay; fullscreen"></iframe></div>
+<aside id="panel">
+<h1>🎬 Cinematic Director</h1><div class="sub">Slow Trail filming studio · experimental build</div>
+<div id="status">Loading game…</div>
+<h2>Camera cues</h2>
+<div class="grid">
+<button data-camera="chase">Chase</button><button data-camera="cockpit">Cockpit</button>
+<button data-camera="side">Side tracking</button><button data-camera="drone">Drone / aerial</button>
+<button data-camera="roadside">Roadside</button><button data-camera="bird">Bird’s-eye</button>
+</div>
+<h2>Environment</h2>
+<div class="row"><div><label>Season</label><select id="season"><option value="spring">Spring</option><option value="summer" selected>Summer</option><option value="autumn">Autumn</option><option value="winter">Winter</option></select></div><div><label>Time</label><select id="time"><option value="morning">Morning</option><option value="noon">Noon</option><option value="sunset" selected>Sunset</option><option value="night">Night</option></select></div></div>
+<h2>Shot sequence</h2>
+<div id="shots"></div>
+<div class="row" style="margin-top:8px"><button id="add">＋ Add shot</button><button id="play">▶ Play sequence</button></div>
+<h2>Recording</h2>
+<label>Capture frame rate</label><select id="fps"><option>30</option><option selected>60</option></select>
+<label>Video bitrate</label><select id="bitrate"><option value="12000000">12 Mbps</option><option value="20000000" selected>20 Mbps</option><option value="30000000">30 Mbps</option></select>
+<button id="record" class="primary">● Start recording</button>
+<div id="timeline"><div id="progress"></div></div>
+<footer>Recording uses the game canvas and saves a WebM file. For clean 1080p, set the game viewport to 1920×1080 before recording. Camera and environment cues use a small bridge that will be connected to the game runtime in the integration pass.</footer>
+</aside>
+<script>
+(()=> {
+const frame=document.getElementById('game'),status=document.getElementById('status');
+let recorder=null,chunks=[],stream=null,sequenceTimer=null,recording=false;
+const shots=[{name:'Opening drive',camera:'chase',duration:8},{name:'Roadside pass',camera:'roadside',duration:6},{name:'Aerial reveal',camera:'drone',duration:8}];
+const send=(type,detail={})=>{try{frame.contentWindow.postMessage({type:'SLOWTRAIL_DIRECTOR',action:type,...detail},location.origin)}catch(e){setStatus('Game bridge unavailable: '+e.message,true)}};
+function setStatus(s,bad=false){status.textContent=s;status.className=bad?'bad':'good'}
+function render(){const root=document.getElementById('shots');root.innerHTML='';shots.forEach((s,i)=>{const el=document.createElement('div');el.className='shot';el.innerHTML='<div><strong></strong><small></small></div><button aria-label="Remove shot">×</button>';el.querySelector('strong').textContent=(i+1)+'. '+s.name;el.querySelector('small').textContent=s.camera+' · '+s.duration+' sec';el.querySelector('button').onclick=()=>{shots.splice(i,1);render()};root.appendChild(el)})}
+function activeCamera(camera){send('camera',{camera});document.querySelectorAll('[data-camera]').forEach(b=>b.classList.toggle('primary',b.dataset.camera===camera))}
+document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>activeCamera(b.dataset.camera));
+document.getElementById('season').onchange=e=>send('season',{season:e.target.value});
+document.getElementById('time').onchange=e=>send('time',{timeOfDay:e.target.value});
+document.getElementById('add').onclick=()=>{const camera='chase';shots.push({name:'New shot',camera,duration:6});render()};
+document.getElementById('play').onclick=()=>{if(sequenceTimer)clearTimeout(sequenceTimer);let i=0;const next=()=>{if(i>=shots.length){sequenceTimer=null;return}const s=shots[i++];activeCamera(s.camera);send('shot',{shot:s,index:i-1});sequenceTimer=setTimeout(next,s.duration*1000)};next()};
+async function canvas(){try{await new Promise((resolve,reject)=>{if(frame.contentDocument?.readyState==='complete')resolve();else{frame.addEventListener('load',resolve,{once:true});setTimeout(()=>reject(Error('Game load timed out')),15000)}});const c=frame.contentDocument.querySelector('canvas');if(!c)throw Error('Could not find the game canvas');return c}catch(e){throw Error('Canvas capture unavailable. Confirm the game is loaded in this same-origin frame. '+e.message)}}
+document.getElementById('record').onclick=async()=>{const btn=document.getElementById('record');if(recording){recorder.stop();return}try{const c=await canvas();stream=c.captureStream(Number(document.getElementById('fps').value));const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw Error('This browser does not support WebM recording');chunks=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Number(document.getElementById('bitrate').value)});recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='slow-trail-cinematic-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);stream.getTracks().forEach(t=>t.stop());recording=false;btn.textContent='● Start recording';setStatus('Recording saved · '+(blob.size/1048576).toFixed(1)+' MB')};recorder.start(1000);recording=true;btn.textContent='■ Stop and save';setStatus('Recording game canvas…')}catch(e){setStatus(e.message,true)}};
+frame.addEventListener('load',()=>{setStatus('Game loaded. Checking cinematic bridge…');send('hello');setTimeout(()=>setStatus('Game loaded. Recording is ready; camera cues need runtime bridge integration.'),800)});
+render();
+})();
+</script>
+</body></html>
